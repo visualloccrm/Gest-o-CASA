@@ -176,6 +176,10 @@ table.it{width:100%;border-collapse:collapse;font-size:15px}
 .hi .when{min-width:74px;font-size:13px;color:var(--mute);white-space:nowrap}
 .hi .when.soon{color:var(--gold);font-weight:600}.hi .when.late{color:var(--rose);font-weight:600}
 .hi .t{flex:1}
+.row.late{background:#ff8fa31f;border-left:4px solid var(--rose);padding-left:8px;border-radius:8px}
+.row.late .v{color:var(--rose)}
+.topbar button.lt{background:#b0204a;color:#fff}
+.topbar button.lt:hover{background:#8f1a3c}
 a.gcal{color:var(--dusk);font-size:13px;white-space:nowrap}
 </style>
 </head>
@@ -343,7 +347,7 @@ function parse(raw){
   const list=tipo0==="entrada"||tipo0==="receber"?CATS_IN:CATS_OUT;
   let cat=(list.find(c=>c[2].some(k=>new RegExp("\\b"+k+"\\b").test(ns)))||list[list.length-1])[0];
   const rep=parcelas>0?"mensal":/\b(todo mes|todos os meses|mensal|fixa|fixo)\b/.test(ns)?"mensal":"unica";
-  let desc=raw.replace(/r\$\s*/gi,"").replace(/\b\d{1,2}\s*(x|vezes)\b/gi,"").replace(/\b(\d{1,3}(\.\d{3})+(,\d{1,2})?|\d+([.,]\d{1,2})?)\s*(reais|real|conto|contos|pila)?/gi,"")
+  let desc=raw.replace(/r\$\s*/gi,"").replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g," ").replace(/\b\d{1,2}\s*(x|vezes)\b/gi,"").replace(/\b(\d{1,3}(\.\d{3})+(,\d{1,2})?|\d+([.,]\d{1,2})?)\s*(reais|real|conto|contos|pila)?/gi,"")
     .replace(/\b(gastei|paguei|comprei|recebi|ganhei|entrou|caiu|hoje|ontem|anteontem|amanh[ãa]|me lembra(r)? de|lembrar de|lembrar|lembre-me de|lembrete|agendar|marcar|vence|vencimento|todo m[êe]s|mensal|em|no|na|nos|nas|com|de|do|da|dia|às|as|para|pra|h|horas?|tarefa|pend[êe]ncia|preciso|tenho que|at[ée]|vou|vamos|receber|me deve|me devem|vai me pagar|v[ãa]o me pagar|me pagar|a)\b/gi," ").replace(/(^|\s)(amanh[ãa]|às|m[êe]s|todo|vezes)(?=\s|$)/gi," ").replace(/\s+/g," ").trim();
   if(!desc)desc=cat;
   if(parcelas>0&&valor!=null)valor=Math.round(valor/parcelas*100)/100;
@@ -448,8 +452,13 @@ $("#setSaldo").onclick=()=>{const c=S.config.saldo||{valor:0,data:todayISO()};
   f=>{put("config","saldo",{valor:num(f.valor)||0,data:f.data,quem:me})});};
 
 /* ---------- ações ---------- */
-function pagar(o){const id=uid();const rec=o.c.tipo==="receber";put("lanc",id,{tipo:rec?"entrada":"saida",valor:o.c.valor,desc:o.c.nome+(o.lbl.includes("/")?" ("+o.lbl+")":""),cat:o.c.cat,data:todayISO(),quem:me,contaId:o.c.id,mes:o.K,criado:Date.now()});
-  const c={...S.contas[o.c.id]};c.pagos={...(c.pagos||{}),[o.K]:id};put("contas",o.c.id,c);toast(o.c.nome+(rec?" recebido":" paga"),()=>despagar(o.c.id,o.K))}
+function pagar(o){const rec=o.c.tipo==="receber";
+  openForm(`<h2>${rec?"Dar entrada":"Dar baixa"}: ${esc(o.c.nome)}</h2><p class="note">${rec?"Recebimento":"Conta"} com data ${esc(fmtD(o.due))}${o.lbl.includes("/")?" · parcela "+esc(o.lbl):""}. O valor só entra no saldo depois que você confirmar aqui.</p>
+  <div class="two"><label>Valor ${rec?"recebido":"pago"} (R$)<input name="valor" inputmode="decimal" required value="${esc(String(o.c.valor).replace(".",","))}"></label><label>Data ${rec?"do recebimento":"do pagamento"}<input type="date" name="data" required value="${todayISO()}"></label></div>
+  <label>Quem<select name="quem">${pplOpts(me)}</select></label>`,
+  f=>{const v=num(f.valor);if(!(v>0)){toast("Informe o valor");return false}const id=uid();
+    put("lanc",id,{tipo:rec?"entrada":"saida",valor:v,desc:o.c.nome+(o.lbl.includes("/")?" ("+o.lbl+")":""),cat:o.c.cat,data:f.data,quem:f.quem,contaId:o.c.id,mes:o.K,criado:Date.now()});
+    const c={...S.contas[o.c.id]};c.pagos={...(c.pagos||{}),[o.K]:id};put("contas",o.c.id,c);toast(o.c.nome+(rec?": entrada lançada":": baixa feita"),()=>despagar(o.c.id,o.K))});}
 function despagar(cid,K){const c={...S.contas[cid]};const lid=(c.pagos||{})[K];if(lid)del("lanc",lid);c.pagos={...c.pagos};delete c.pagos[K];put("contas",cid,c)}
 const gcal=(title,date,hora,recur,det)=>{const d=date.replace(/-/g,"");let dates;
   if(hora){const h=hora.replace(":","")+"00";const end=new Date(date+"T"+hora);end.setHours(end.getHours()+1);dates=d+"T"+h+"/"+iso(end).replace(/-/g,"")+"T"+pad(end.getHours())+pad(end.getMinutes())+"00"}
@@ -487,10 +496,11 @@ function proximos(dias){const t=todayISO(),lim=addDays(t,dias),out=[];
   for(const [id,x] of Object.entries(S.tarefas))if(x.status!=="feito"&&x.prazo&&x.prazo>=t&&x.prazo<=lim)out.push({k:"tarefa",d:x.prazo,h:"",txt:x.titulo,go:"tarefas",id});
   for(let k=0;k<=1;k++)for(const o of occMonth(addMonths(t.slice(0,7),k),"todos"))if(!o.pago&&o.due>=t&&o.due<=lim)out.push({k:o.c.tipo==="receber"?"receber":"conta",d:o.due,h:"",txt:(o.c.tipo==="receber"?"Receber ":"Pagar ")+o.c.nome+" "+brl(o.c.valor),go:"contas",ct:o.c.tipo||"pagar"});
   return out.sort((a,b)=>(a.d+a.h).localeCompare(b.d+b.h))}
-function renderTopbar(){const t=todayISO(),it=proximos(2),el=$("#topbar");
+function atrasados(){const t=todayISO(),out=[];for(let k=12;k>=0;k--)for(const o of occMonth(addMonths(t.slice(0,7),-k),"todos"))if(!o.pago&&o.due<t)out.push({k:"late",d:o.due,h:"",txt:(o.c.tipo==="receber"?"Receber ":"Pagar ")+o.c.nome+" "+brl(o.c.valor),go:"contas",ct:o.c.tipo||"pagar",late:true});return out}
+function renderTopbar(){const t=todayISO(),it=[...atrasados(),...proximos(2)],el=$("#topbar");
   if(!it.length){el.classList.remove("on");el.innerHTML="";return}
   el.classList.add("on");window._tb=it;
-  el.innerHTML=`<b>Próximos 2 dias:</b>`+it.map((x,i)=>`<button data-tb="${i}">${esc(quando(x.d,t))}${x.h?" "+esc(x.h):""} · ${esc(x.txt)}</button>`).join("");}
+  el.innerHTML=`<b>${it[0].late?"Atenção:":"Próximos 2 dias:"}</b>`+it.map((x,i)=>`<button data-tb="${i}" class="${x.late?"lt":""}">${x.late?"Atrasado "+esc(fmtD(x.d)):esc(quando(x.d,t))}${x.h?" "+esc(x.h):""} · ${esc(x.txt)}</button>`).join("");}
 $("#topbar").addEventListener("click",e=>{const b=e.target.closest("[data-tb]");if(!b)return;const x=window._tb[+b.dataset.tb];tab=x.go;if(x.go==="agenda"){cur=x.d.slice(0,7);selDay=x.d}if(x.ct)contasTipo=x.ct;render();$("#tabs").scrollIntoView?.({behavior:"smooth"})});
 function renderHome(){const t=todayISO(),soon=addDays(t,2);
   const ag=Object.entries(S.agenda).filter(([,a])=>a.data>=t).sort((a,b)=>(a[1].data+(a[1].hora||"")).localeCompare(b[1].data+(b[1].hora||""))).slice(0,6);
@@ -515,7 +525,7 @@ function renderAlerts(){
   for(const [id,tk] of Object.entries(S.tarefas)){if(tk.status==="feito"||!tk.prazo||tk.prazo>=t)continue;out.push({cls:tk.prazo<t?"late":"today",ord:tk.prazo<t?0.5:1.7,txt:`Tarefa ${tk.prazo<t?"atrasada ("+esc(fmtD(tk.prazo))+")":"para hoje"}: <b>${esc(tk.titulo)}</b> · ${esc(tk.quem||"")}`,tid:id})}
   out.sort((a,b)=>a.ord-b.ord);
   window._al=out;
-  $("#alerts").innerHTML=out.slice(0,6).map((a,i)=>`<div class="alert ${a.cls}"><span>${a.txt}</span>${a.o?`<button class="btn sm" data-pay="${i}">${a.o.c.tipo==="receber"?"Recebi":"Paguei"}</button>`:a.tid?`<button class="btn sm" data-tdone="${esc(a.tid)}">Concluí</button>`:""}</div>`).join("");
+  $("#alerts").innerHTML=out.slice(0,6).map((a,i)=>`<div class="alert ${a.cls}"><span>${a.txt}</span>${a.o?`<button class="btn sm" data-pay="${i}">${a.o.c.tipo==="receber"?"Dar entrada":"Dar baixa"}</button>`:a.tid?`<button class="btn sm" data-tdone="${esc(a.tid)}">Concluí</button>`:""}</div>`).join("");
 }
 $("#alerts").addEventListener("click",e=>{const b=e.target.closest("[data-pay]");if(b)pagar(window._al[+b.dataset.pay].o);const d=e.target.closest("[data-tdone]");if(d)setStatus(d.dataset.tdone,"feito")});
 
@@ -530,15 +540,19 @@ function vLanc(LM){
   return h;
 }
 function vContas(){
-  const RC=contasTipo==="receber";const OM=occMonth(cur,contasTipo);
+  const RC=contasTipo==="receber",t=todayISO();const OM=occMonth(cur,contasTipo);
+  const prevLate=[];for(let k=12;k>=1;k--)for(const o of occMonth(addMonths(cur,-k),contasTipo))if(!o.pago&&o.due<t)prevLate.push(o);
   const tot=OM.reduce((a,o)=>a+(+o.c.valor||0),0),pg=OM.filter(o=>o.pago).reduce((a,o)=>a+(+o.c.valor||0),0);
-  let h=`<div class="bar"><div class="seg2" id="segCT"><button data-ct="pagar" class="${RC?"":"on"}">A pagar</button><button data-ct="receber" class="${RC?"on":""}">A receber</button></div><div class="sum">Total <b>${brl(tot)}</b> · ${RC?"Recebido":"Pago"} <b class="in">${brl(pg)}</b> · Falta <b class="${RC?"in":"out"}">${brl(tot-pg)}</b></div><span class="sp"></span><button class="btn sm" data-new="conta">+ ${RC?"A receber":"Conta"}</button></div>`;
-  if(!OM.length)return h+`<div class="empty">${RC?"Nada a receber neste mês. Escreva, por exemplo, “vou receber 500 do João dia 15” ou “aluguel a receber 1200 dia 5 todo mês”.":"Nenhuma conta para este mês. Cadastre luz, água, plano de saúde, cartão… ou escreva “internet 120 vence dia 15 todo mês”."}</div>`;
+  const lateAll=[...prevLate,...OM.filter(o=>o.st==="late")].reduce((a,o)=>a+(+o.c.valor||0),0);
+  let h=`<div class="bar"><div class="seg2" id="segCT"><button data-ct="pagar" class="${RC?"":"on"}">A pagar</button><button data-ct="receber" class="${RC?"on":""}">A receber</button></div><div class="sum">Total do mês <b>${brl(tot)}</b> · ${RC?"Recebido":"Pago"} <b class="in">${brl(pg)}</b> · Falta <b class="${RC?"in":"out"}">${brl(tot-pg)}</b>${lateAll?` · <b class="out">Atrasado ${brl(lateAll)}</b>`:""}</div><span class="sp"></span><button class="btn sm" data-new="conta">+ ${RC?"A receber":"Conta"}</button></div>`;
+  if(!OM.length&&!prevLate.length)return h+`<div class="empty">${RC?"Nada a receber neste mês. Escreva, por exemplo, “vou receber 500 do João dia 15” ou “aluguel a receber 1200 dia 5 todo mês”.":"Nenhuma conta para este mês. Cadastre luz, água, plano de saúde, cartão… ou escreva “internet 120 vence dia 15 todo mês”."}</div>`;
   const STL=RC?{paga:"Recebido",late:"Atrasado",today:"Hoje",open:"A receber"}:{paga:"Paga",late:"Atrasada",today:"Vence hoje",open:"A vencer"};
-  window._om=OM;
-  for(const [i,o] of OM.entries()){const rec=o.c.rep==="mensal"?"RRULE:FREQ=MONTHLY"+(o.c.parcelas?";COUNT="+(o.c.parcelas-o.i):""):"";
-    h+=`<div class="row"><div class="ic" style="background:${catColor(o.c.cat,RC?"entrada":"saida")}">${esc(o.due.slice(8))}</div><div class="t"><b>${esc(o.c.nome)}</b><small>${esc(o.c.cat)} · ${esc(o.lbl)} · vence ${esc(fmtD(o.due))} <a class="gcal" href="${esc(gcal((RC?"Receber ":"Pagar ")+o.c.nome+" "+brl(o.c.valor),o.due,"",rec,"Finanças da Casa"))}" target="_blank" rel="noopener">+ Google Agenda</a></small></div><span class="st ${o.st}">${STL[o.st]}</span><div class="v ${RC?"in":""}">${brl(o.c.valor)}</div>
-    ${o.pago?`<button class="btn ghost sm" data-unpay="${i}">Desfazer</button>`:`<button class="btn sm" data-pay2="${i}">${RC?"Recebi":"Pagar"}</button>`}<button class="x" data-edit-c="${esc(o.c.id)}" aria-label="Editar">✎</button><button class="x" data-del-c="${esc(o.c.id)}" aria-label="Apagar">✕</button></div>`}
+  const list=[...prevLate,...OM];window._om=list;
+  const row=(o,i)=>{const rec=o.c.rep==="mensal"?"RRULE:FREQ=MONTHLY"+(o.c.parcelas?";COUNT="+(o.c.parcelas-o.i):""):"";
+    return `<div class="row ${o.st==="late"?"late":""}"><div class="ic" style="background:${o.st==="late"?"var(--rose)":catColor(o.c.cat,RC?"entrada":"saida")}">${esc(o.due.slice(8))}</div><div class="t"><b>${esc(o.c.nome)}</b><small>${esc(o.c.cat)} · ${esc(o.lbl)} · ${o.st==="late"?"venceu":"vence"} ${esc(fmtD(o.due))} <a class="gcal" href="${esc(gcal((RC?"Receber ":"Pagar ")+o.c.nome+" "+brl(o.c.valor),o.due,"",rec,"Finanças da Casa"))}" target="_blank" rel="noopener">+ Google Agenda</a></small></div><span class="st ${o.st}">${STL[o.st]}</span><div class="v ${RC&&o.st!=="late"?"in":""}">${brl(o.c.valor)}</div>
+    ${o.pago?`<button class="btn ghost sm" data-unpay="${i}">Desfazer</button>`:`<button class="btn sm" data-pay2="${i}">${RC?"Dar entrada":"Dar baixa"}</button>`}<button class="x" data-edit-c="${esc(o.c.id)}" aria-label="Editar">✎</button><button class="x" data-del-c="${esc(o.c.id)}" aria-label="Apagar">✕</button></div>`};
+  if(prevLate.length){h+=`<div class="day" style="color:var(--rose);font-weight:600">Atrasados de meses anteriores</div>`+prevLate.map((o,i)=>row(o,i)).join("")+`<div class="day">${esc(MESES[+cur.slice(5)-1])}</div>`}
+  h+=OM.map((o,i)=>row(o,i+prevLate.length)).join("");
   return h;
 }
 function vAgenda(){
