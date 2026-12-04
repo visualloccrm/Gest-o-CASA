@@ -782,7 +782,18 @@ setInterval(checkReminders,30000);setTimeout(checkReminders,3000);
    const _vi=vImport;vImport=function(){return _vi().replace("Aceita OFX (Money), CSV ou Excel","Aceita PDF, OFX (Money), CSV ou Excel")};
    $("#fileImp").accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls";
    
-const h0=(location.hash||"").slice(1);if(["lanc","contas","agenda","tarefas","rel","assessor"].includes(h0))tab=h0;
+/* ---------- tema claro por usuário ---------- */
+   const TEMA=document.createElement("style");TEMA.textContent=`html[data-t]{color-scheme:light}
+   html[data-t="a"]{--bg:#eef4fb;--panel:#fff;--panel2:#e1ecf9;--line:#c9d9ec;--ink:#16263a;--mute:#5b6f87;--rose:#d9485f;--mint:#17895f;--dusk:#6f8fb8;--gold:#c98a0b}
+   html[data-t="v"]{--bg:#fdf1f4;--panel:#fff;--panel2:#fbe3ea;--line:#f0ccd6;--ink:#3a1a26;--mute:#8a5f70;--rose:#d6336c;--mint:#17895f;--dusk:#b07a95;--gold:#c98a0b}
+   html[data-t] .mic,html[data-t] .seg button.on.o,html[data-t] .seg button.on.i{color:#fff}
+   html[data-t] #toast button{color:#ffb3c6}
+   html[data-t] .topbar{background:#ffd27a}
+   html[data-t] .quick,html[data-t] .login form{box-shadow:0 8px 24px #0000001a}
+   html[data-t] dialog::backdrop{background:#0006}`;document.head.appendChild(TEMA);
+   function aplicaTema(){const t=me==="Vanessa"?"v":"a";document.documentElement.dataset.t=t;const mt=document.querySelector('meta[name="theme-color"]');if(mt)mt.content=t==="v"?"#fdf1f4":"#eef4fb"}
+   const _render2=render;render=function(){_render2();aplicaTema()};aplicaTema();
+   const h0=(location.hash||"").slice(1);if(["lanc","contas","agenda","tarefas","rel","assessor"].includes(h0))tab=h0;
 render();
 }
 </script>
