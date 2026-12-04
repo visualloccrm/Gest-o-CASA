@@ -162,6 +162,20 @@ table.it{width:100%;border-collapse:collapse;font-size:15px}
 .tip b{display:block;font-weight:600}.tip span{color:var(--mute);font-size:14px}
 .idea{display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
 .idea .t{flex:1}.idea.feita .t b{text-decoration:line-through;color:var(--mute)}
+.topbar{position:sticky;top:0;z-index:8;background:var(--gold);color:#2a1d00;display:none;gap:8px;align-items:center;padding:8px max(4vw,14px);overflow-x:auto;box-shadow:0 4px 14px #0005}
+.topbar.on{display:flex}
+.topbar b{white-space:nowrap;font-weight:700}
+.topbar button{flex:none;border:0;background:#2a1d0014;color:#2a1d00;border-radius:999px;padding:6px 12px;min-height:36px;font-size:14px;white-space:nowrap}
+.topbar button:hover{background:#2a1d0026}
+.home{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+@media(max-width:700px){.home{grid-template-columns:minmax(0,1fr)}}
+.home .card{padding:14px}
+.home h3{display:flex;justify-content:space-between;align-items:center;font:500 17px/1.2 "Inter Tight",sans-serif;margin:0 0 6px}
+.hi{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.hi:last-child{border-bottom:0}
+.hi .when{min-width:74px;font-size:13px;color:var(--mute);white-space:nowrap}
+.hi .when.soon{color:var(--gold);font-weight:600}.hi .when.late{color:var(--rose);font-weight:600}
+.hi .t{flex:1}
 a.gcal{color:var(--dusk);font-size:13px;white-space:nowrap}
 </style>
 </head>
@@ -169,6 +183,7 @@ a.gcal{color:var(--dusk);font-size:13px;white-space:nowrap}
 <div class="login" id="login" hidden><form id="lform"><h2>Finanças da Casa</h2><p class="note" id="lmsg">Entre com seu e-mail e senha.</p>
 <input type="email" id="lemail" placeholder="E-mail" autocomplete="email" required><input type="password" id="lsenha" placeholder="Senha" autocomplete="current-password" required minlength="6">
 <div class="err" id="lerr"></div><button class="btn" id="lgo">Entrar</button><button type="button" class="btn ghost" id="lnew">Criar minha conta</button></form></div>
+<div class="topbar" id="topbar" role="status" aria-live="polite"></div>
 <div class="wrap">
   <header>
     <h1>Finanças da Casa</h1>
@@ -206,6 +221,7 @@ a.gcal{color:var(--dusk);font-size:13px;white-space:nowrap}
   </section>
 
   <div class="alerts" id="alerts"></div>
+  <div class="home" id="home"></div>
 
   <nav class="tabs" id="tabs">
     <button data-t="lanc" class="on">Lançamentos</button>
@@ -452,7 +468,7 @@ function render(){
   const sc=S.config.saldo;
   if(sc){const t=todayISO();const s=L.filter(l=>l.data>=sc.data&&l.data<=t).reduce((a,l)=>a+(l.tipo==="entrada"?1:-1)*(+l.valor||0),+sc.valor||0);$("#saldo").textContent=brl(s);$("#saldo").className="big"+(s<0?" out":"");$("#setSaldo").textContent="Ajustar saldo"}
   else{$("#saldo").textContent="R$ —";$("#setSaldo").textContent="Informar saldo do banco"}
-  renderAlerts();
+  renderAlerts();renderTopbar();renderHome();
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));
   const P=$("#panel");
   if(tab==="lanc")P.innerHTML=vLanc(LM);
@@ -463,6 +479,28 @@ function render(){
   else if(tab==="assessor")P.innerHTML=vAssessor(L);
   else P.innerHTML=vRel(L,LM);
 }
+/* ---------- faixa amarela (próximos 2 dias) e tela inicial ---------- */
+const addDays=(s,n)=>{const d=new Date(s+"T12:00");d.setDate(d.getDate()+n);return iso(d)};
+const quando=(d,t)=>d===t?"Hoje":d===addDays(t,1)?"Amanhã":d<t?"Atrasado":new Date(d+"T12:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"}).replace(".","");
+function proximos(dias){const t=todayISO(),lim=addDays(t,dias),out=[];
+  for(const [id,a] of Object.entries(S.agenda))if(a.data>=t&&a.data<=lim)out.push({k:"agenda",d:a.data,h:a.hora||"",txt:a.titulo,go:"agenda"});
+  for(const [id,x] of Object.entries(S.tarefas))if(x.status!=="feito"&&x.prazo&&x.prazo>=t&&x.prazo<=lim)out.push({k:"tarefa",d:x.prazo,h:"",txt:x.titulo,go:"tarefas",id});
+  for(let k=0;k<=1;k++)for(const o of occMonth(addMonths(t.slice(0,7),k),"todos"))if(!o.pago&&o.due>=t&&o.due<=lim)out.push({k:o.c.tipo==="receber"?"receber":"conta",d:o.due,h:"",txt:(o.c.tipo==="receber"?"Receber ":"Pagar ")+o.c.nome+" "+brl(o.c.valor),go:"contas",ct:o.c.tipo||"pagar"});
+  return out.sort((a,b)=>(a.d+a.h).localeCompare(b.d+b.h))}
+function renderTopbar(){const t=todayISO(),it=proximos(2),el=$("#topbar");
+  if(!it.length){el.classList.remove("on");el.innerHTML="";return}
+  el.classList.add("on");window._tb=it;
+  el.innerHTML=`<b>Próximos 2 dias:</b>`+it.map((x,i)=>`<button data-tb="${i}">${esc(quando(x.d,t))}${x.h?" "+esc(x.h):""} · ${esc(x.txt)}</button>`).join("");}
+$("#topbar").addEventListener("click",e=>{const b=e.target.closest("[data-tb]");if(!b)return;const x=window._tb[+b.dataset.tb];tab=x.go;if(x.go==="agenda"){cur=x.d.slice(0,7);selDay=x.d}if(x.ct)contasTipo=x.ct;render();$("#tabs").scrollIntoView?.({behavior:"smooth"})});
+function renderHome(){const t=todayISO(),soon=addDays(t,2);
+  const ag=Object.entries(S.agenda).filter(([,a])=>a.data>=t).sort((a,b)=>(a[1].data+(a[1].hora||"")).localeCompare(b[1].data+(b[1].hora||""))).slice(0,6);
+  const tk=Object.entries(S.tarefas).filter(([,x])=>x.status!=="feito").sort((a,b)=>(a[1].prazo||"9999").localeCompare(b[1].prazo||"9999")).slice(0,6);
+  const cls=d=>!d?"":d<t?"late":d<=soon?"soon":"";
+  $("#home").innerHTML=`<div class="card"><h3>Próximos lembretes <button class="btn ghost sm" data-hnew="agenda">+ Lembrete</button></h3>${ag.length?ag.map(([id,a])=>`<div class="hi"><span class="when ${cls(a.data)}">${esc(quando(a.data,t))}${a.hora?"<br>"+esc(a.hora):""}</span><span class="t">${esc(a.titulo)}<br><small class="note">${esc(a.quem||"")}</small></span><button class="x" data-hdel-a="${esc(id)}" aria-label="Apagar lembrete">✕</button></div>`).join(""):`<p class="note">Nenhum lembrete. Fale “lembrar dentista amanhã às 15h”.</p>`}</div>
+  <div class="card"><h3>Tarefas a fazer <button class="btn ghost sm" data-hnew="tarefa">+ Tarefa</button></h3>${tk.length?tk.map(([id,x])=>`<div class="hi"><span class="when ${cls(x.prazo)}">${x.prazo?esc(quando(x.prazo,t)):"sem prazo"}</span><span class="t">${esc(x.titulo)}<br><small class="note">${esc(x.quem||"")}${x.status==="fazendo"?" · fazendo":""}</small></span><button class="btn sm" data-hdone="${esc(id)}">✓</button></div>`).join(""):`<p class="note">Nenhuma tarefa aberta. Fale “tarefa trocar o chuveiro dia 30”.</p>`}</div>`;}
+$("#home").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(d.hnew==="agenda")formAgenda({data:todayISO()});else if(d.hnew==="tarefa")formTarefa();
+  else if(d.hdone)setStatus(d.hdone,"feito");else if(d.hdelA){const id=d.hdelA,o=del("agenda",id);toast("Lembrete apagado",()=>put("agenda",id,o))}});
 function renderAlerts(){
   const t=todayISO(),out=[];const tk=t.slice(0,7);
   for(let k=-6;k<=1;k++){const K=addMonths(tk,k);for(const o of occMonth(K)){if(o.pago)continue;const lim=new Date(o.due+"T12:00");lim.setDate(lim.getDate()-(+o.c.avisar||0));
@@ -474,8 +512,7 @@ function renderAlerts(){
     else if(o.due===t)out.push({cls:"today",ord:1.2,txt:`Receber hoje: <b>${esc(o.c.nome)}</b> · ${brl(o.c.valor)}`,o});
     else if(iso(lim)<=t)out.push({cls:"",ord:2.2,txt:`Receber ${esc(fmtD(o.due))}: <b>${esc(o.c.nome)}</b> · ${brl(o.c.valor)}`,o})}}
   const am=new Date();am.setDate(am.getDate()+1);const amI=iso(am);
-  for(const [id,a] of Object.entries(S.agenda)){if(a.data===t||a.data===amI)out.push({cls:a.data===t?"today":"",ord:a.data===t?1.5:3,txt:`${a.data===t?"Hoje":"Amanhã"}${a.hora?" às "+esc(a.hora):""}: <b>${esc(a.titulo)}</b>`})}
-  for(const [id,tk] of Object.entries(S.tarefas)){if(tk.status==="feito"||!tk.prazo||tk.prazo>t)continue;out.push({cls:tk.prazo<t?"late":"today",ord:tk.prazo<t?0.5:1.7,txt:`Tarefa ${tk.prazo<t?"atrasada ("+esc(fmtD(tk.prazo))+")":"para hoje"}: <b>${esc(tk.titulo)}</b> · ${esc(tk.quem||"")}`,tid:id})}
+  for(const [id,tk] of Object.entries(S.tarefas)){if(tk.status==="feito"||!tk.prazo||tk.prazo>=t)continue;out.push({cls:tk.prazo<t?"late":"today",ord:tk.prazo<t?0.5:1.7,txt:`Tarefa ${tk.prazo<t?"atrasada ("+esc(fmtD(tk.prazo))+")":"para hoje"}: <b>${esc(tk.titulo)}</b> · ${esc(tk.quem||"")}`,tid:id})}
   out.sort((a,b)=>a.ord-b.ord);
   window._al=out;
   $("#alerts").innerHTML=out.slice(0,6).map((a,i)=>`<div class="alert ${a.cls}"><span>${a.txt}</span>${a.o?`<button class="btn sm" data-pay="${i}">${a.o.c.tipo==="receber"?"Recebi":"Paguei"}</button>`:a.tid?`<button class="btn sm" data-tdone="${esc(a.tid)}">Concluí</button>`:""}</div>`).join("");
