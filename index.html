@@ -753,7 +753,35 @@ const avisados=new Set();
 function checkReminders(){const now=new Date();for(const [id,a] of Object.entries(S.agenda)){if(!a.data)continue;const when=new Date(a.data+"T"+(a.hora||"08:00"));const from=new Date(when.getTime()-(+a.avisar||0)*60000);
   if(now>=from&&now<=new Date(when.getTime()+30*60000)&&!avisados.has(id)){avisados.add(id);toast("Lembrete: "+a.titulo+(a.hora?" às "+a.hora:""));try{if(window.Notification&&Notification.permission==="granted")new Notification("Lembrete",{body:a.titulo})}catch(_){}}}}
 setInterval(checkReminders,30000);setTimeout(checkReminders,3000);
-
+/* ---------- cada login só lança no próprio nome ---------- */
+   const MAPA={"andre@visualloc.com.br":"André","vanessa_sanz@hotmail.com":"Vanessa"};let travado=false;
+   function aplicaUsuario(s){const em=String((s&&s.user&&s.user.email)||"").toLowerCase();if(MAPA[em]){me=MAPA[em];travado=true;try{localStorage.setItem("fc_me",me)}catch(_){}}else travado=false;render();showPrev()}
+   if(sb){sb.auth.getSession().then(({data})=>aplicaUsuario(data&&data.session));sb.auth.onAuthStateChange((_e,s)=>{setTimeout(()=>aplicaUsuario(s),0)})}
+   $("#who").onclick=e=>{if(travado)return;const b=e.target.closest("button");if(!b)return;me=b.dataset.p;try{localStorage.setItem("fc_me",me)}catch(_){}render();showPrev()};
+   const _put=put;put=function(col,id,obj){if(travado&&col==="lanc"&&obj){const old=S.lanc[id];if((old&&old.quem&&old.quem!==me)||(obj.quem&&obj.quem!==me)){toast("Você está logado como "+me+" e só pode lançar no seu nome");return}obj.quem=me}return _put(col,id,obj)};
+   const _pm=putMany;putMany=function(col,items){if(travado&&col==="lanc")for(const it of items)it[1].quem=me;return _pm(col,items)};
+   const _del=del;del=function(col,id){const o=S[col]&&S[col][id];if(travado&&col==="lanc"&&o&&o.quem&&o.quem!==me){setTimeout(()=>toast("Esse lançamento é de "+o.quem+": só essa pessoa pode apagar"),80);return o}return _del(col,id)};
+   const _render=render;render=function(){_render();if(travado){document.querySelectorAll("#who button").forEach(b=>{b.style.display=b.dataset.p===me?"":"none"});document.querySelectorAll("#impQuem option").forEach(o=>{if(o.value!==me)o.remove()})}};
+   const _of=openForm;openForm=function(html,cb){_of(html,cb);if(travado)dform.querySelectorAll("select[name=quem] option").forEach(o=>{if(PEOPLE.includes(o.value)&&o.value!==me)o.remove()})};
+   /* ---------- importar extrato em PDF ---------- */
+   let pdfP=null;const loadPDF=()=>pdfP||(pdfP=new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";s.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";ok(window.pdfjsLib)};s.onerror=()=>{pdfP=null;no(new Error("pdf"))};document.head.appendChild(s)}));
+   async function readPDF(f){const lib=await loadPDF();const pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const lines=[];
+                             for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p);const tc=await pg.getTextContent();const ys=[];for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=it.transform[5],x=it.transform[4];let r=ys.find(r=>Math.abs(r.y-y)<=3);if(!r){r={y,it:[]};ys.push(r)}r.it.push({x,s:it.str})}
+                                                              ys.sort((a,b)=>b.y-a.y);for(const r of ys){r.it.sort((a,b)=>a.x-b.x);lines.push(r.it.map(i=>i.s).join(" ").replace(/\s+/g," ").trim())}}
+     const yrs={};for(const m of lines.join("\n").matchAll(/\b(20\d\d)\b/g))yrs[m[1]]=(yrs[m[1]]||0)+1;const yr=+((Object.entries(yrs).sort((a,b)=>b[1]-a[1])[0]||[new Date().getFullYear()])[0]);
+                             const MON=/-?\d{1,3}(?:\.\d{3})*,\d{2}(?:\s?[CD]\b)?-?/g,MM={jan:1,fev:2,mar:3,abr:4,mai:5,jun:6,jul:7,ago:8,set:9,out:10,nov:11,dez:12};const rows=[];
+                             for(const ln of lines){let dd,mo,yy="",rest;const dm=ln.match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\s+(.+)$/);
+                                                    if(dm){dd=+dm[1];mo=+dm[2];yy=dm[3]||"";rest=dm[4]}else{const nm=ln.match(/^(\d{1,2})\s+(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?\s+(.+)$/i);if(!nm)continue;dd=+nm[1];mo=MM[nm[2].toLowerCase()];rest=nm[3]}
+                                                    if(mo<1||mo>12||dd<1||dd>31)continue;const vals=[...rest.matchAll(MON)];if(!vals.length)continue;const first=vals[0];const desc=rest.slice(0,first.index).replace(/R\$\s*$/,"").replace(/\s+/g," ").trim();
+                                                    if(!desc||/^saldo|saldo (anterior|do dia|final|disponivel)/i.test(norm(desc)))continue;
+                                                    const tk=first[0].trim();const neg=/^-|-$|D$/.test(tk),cred=!neg&&/C$/.test(tk);const v=Math.abs(brNum(tk.replace(/[CD\s-]/g,"")));if(!v||isNaN(v))continue;
+                                                    let y=yy?(yy.length===2?2000+ +yy:+yy):yr;let d=y+"-"+pad(mo)+"-"+pad(dd);if(!yy&&d>addDays(todayISO(),31))d=(y-1)+"-"+pad(mo)+"-"+pad(dd);rows.push({data:d,valor:v,desc,sg:neg?-1:cred?1:0})}
+                             const marcado=rows.some(r=>r.sg!==0);for(const r of rows){if(r.sg<0)r.valor=-r.valor;else if(r.sg===0){const ent=/\b(pix recebid\w*|transferencia recebida|deposito|salario|estorno|credito em conta|rendimento|pagamento recebido|pgto recebido|devolucao)\b/.test(norm(r.desc));if(!marcado&&!ent)r.valor=-r.valor}}
+                             return rows}
+   const _rf=readFile;readFile=async function(f){if(/\.pdf$/i.test(f.name))return readPDF(f);return _rf(f)};
+   const _vi=vImport;vImport=function(){return _vi().replace("Aceita OFX (Money), CSV ou Excel","Aceita PDF, OFX (Money), CSV ou Excel")};
+   $("#fileImp").accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls";
+   
 const h0=(location.hash||"").slice(1);if(["lanc","contas","agenda","tarefas","rel","assessor"].includes(h0))tab=h0;
 render();
 }
