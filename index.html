@@ -181,6 +181,21 @@ table.it{width:100%;border-collapse:collapse;font-size:15px}
 .topbar button.lt{background:#b0204a;color:#fff}
 .topbar button.lt:hover{background:#8f1a3c}
 a.gcal{color:var(--dusk);font-size:13px;white-space:nowrap}
+@media(max-width:700px){
+ .row:has(>.btn){display:grid;grid-template-columns:36px minmax(0,1fr) auto auto auto;gap:6px 8px;align-items:center}
+ .row:has(>.btn) .ic{grid-row:1/4;align-self:start}
+ .row:has(>.btn) .t{grid-column:2/-1}
+ .row:has(>.btn)>.st{grid-column:2/4}
+ .row:has(>.btn)>.v{grid-column:4/-1}
+ .row:has(>.btn)>.btn{grid-column:2/4;justify-self:start}
+ .row.rr .ic{grid-row:span 3}.row.rr>.v{grid-column:2/4;justify-self:start}
+ .sum{width:100%;gap:4px 12px}.sum b{white-space:nowrap}
+ .bar .sp{display:none}.bar>.btn{margin-left:auto}
+ .alert{flex-wrap:wrap}.alert span{flex:1 1 100%}
+ header .month{width:100%;justify-content:space-between}
+ .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.chip{flex:none}
+ .preview .btn{flex:1}
+}
 </style>
 </head>
 <body>
@@ -191,7 +206,7 @@ a.gcal{color:var(--dusk);font-size:13px;white-space:nowrap}
 <div class="wrap">
   <header>
     <h1>Finanças da Casa</h1>
-    <div class="who" id="who"><button data-p="André">André</button><button data-p="Vanessa">Vanessa</button></div>
+    <div class="who" id="who"><button data-p="André">André</button><button data-p="Vanessa">Vanessa</button><button data-p="todos" class="ambos">Casa</button></div>
     <button class="sair" id="sair" hidden>Sair</button>
     <div class="month"><button id="mPrev" aria-label="Mês anterior">‹</button><b id="mLabel"></b><button id="mNext" aria-label="Próximo mês">›</button></div>
   </header>
@@ -534,6 +549,8 @@ function vLanc(LM){
   if(busca){const b=norm(busca);rows=rows.filter(l=>norm(l.desc+" "+l.cat+" "+l.quem).includes(b))}
   rows.sort((a,b)=>b.data.localeCompare(a.data)||(b.criado||0)-(a.criado||0));
   let h=`<div class="bar"><select id="fTipo"><option value="todos">Tudo</option><option value="saida" ${filtro==="saida"?"selected":""}>Só gastos</option><option value="entrada" ${filtro==="entrada"?"selected":""}>Só entradas</option></select><input id="fBusca" placeholder="Buscar" value="${esc(busca)}"><span class="sp"></span><button class="btn ghost sm" data-impopen="1">Importar extrato</button><button class="btn sm" data-new="lanc">+ Lançamento</button></div>`;
+  {const t=todayISO();const RL=[];for(let k=12;k>=1;k--)for(const o of occMonth(addMonths(cur,-k),"receber"))if(!o.pago&&o.due<t)RL.push(o);RL.push(...occMonth(cur,"receber").filter(o=>!o.pago));window._rl=RL;
+   if(RL.length&&filtro!=="saida"){h+=`<div class="day" style="color:var(--mint);font-weight:600">A receber · ${brl(RL.reduce((a,o)=>a+(+o.c.valor||0),0))}</div>`+RL.map((o,i)=>`<div class="row rr ${o.st==="late"?"late":""}"><div class="ic" style="background:${o.st==="late"?"var(--rose)":"var(--mint)"}">${esc(o.due.slice(8))}</div><div class="t"><b>${esc(o.c.nome)}</b><small>${esc(o.c.cat)} · ${o.st==="late"?"atrasado desde":"previsto"} ${esc(fmtD(o.due))}${o.lbl.includes("/")?" · "+esc(o.lbl):""}</small></div><div class="v in">+ ${brl(o.c.valor)}</div><button class="btn sm" data-payr="${i}">Dar entrada</button></div>`).join("")}}
   if(!rows.length)return h+`<div class="empty">Nenhum lançamento neste mês. Use a caixa acima — por exemplo “gastei 50 na padaria” — ou <button class="btn ghost sm" data-impopen="1">importe o extrato do banco</button>.</div>`;
   let last="";for(const l of rows){if(l.data!==last){last=l.data;h+=`<div class="day">${esc(fmtLong(l.data))}</div>`}
     const e=l.tipo==="entrada";h+=`<div class="row"><div class="ic" style="background:${catColor(l.cat,l.tipo)}">${esc((l.cat||"?").slice(0,2))}</div><div class="t"><b>${esc(l.desc)}</b><small>${esc(l.cat)} · ${esc(l.quem||"")}</small></div><div class="v ${e?"in":"out"}">${e?"+":"−"} ${brl(l.valor)}</div><button class="x" data-edit-l="${esc(l.id)}" aria-label="Editar">✎</button><button class="x" data-del-l="${esc(l.id)}" aria-label="Apagar">✕</button></div>`}
@@ -741,6 +758,7 @@ P.addEventListener("click",e=>{if(e.target.closest("[data-pick],#drop")){e.preve
   else if(d.editC)formConta(S.contas[d.editC],d.editC);
   else if(d.delC){const id=d.delC,o=del("contas",id);toast("Conta apagada",()=>put("contas",id,o))}
   else if(d.pay2)pagar(window._om[+d.pay2]);
+  else if(d.payr)pagar(window._rl[+d.payr]);
   else if(d.unpay){const o=window._om[+d.unpay];despagar(o.c.id,o.K);toast("Pagamento desfeito")}
   else if(d.day){selDay=d.day;render()}
   else if(d.editA)formAgenda(S.agenda[d.editA],d.editA);
@@ -795,19 +813,20 @@ setInterval(checkReminders,30000);setTimeout(checkReminders,3000);
    const _render2=render;render=function(){_render2();aplicaTema()};aplicaTema();
 /* ---------- ver o perfil do outro (só leitura) ---------- */
    let ver=me,verInit=false;
-   aplicaUsuario=function(s){const nome=MAPA[String((s&&s.user&&s.user.email)||"").toLowerCase()];if(nome){me=nome;travado=true;try{localStorage.setItem("fc_me",me)}catch(_){}if(!verInit){ver=me;verInit=true}}else{travado=false;ver=me}render();showPrev()};
-   $("#who").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(travado){ver=b.dataset.p}else{me=b.dataset.p;ver=me;try{localStorage.setItem("fc_me",me)}catch(_){}}render();showPrev()};
-   aplicaTema=function(){const t=(travado?ver:me)==="Vanessa"?"v":"a";document.documentElement.dataset.t=t;const mt=document.querySelector('meta[name="theme-color"]');if(mt)mt.content=t==="v"?"#fdf1f4":"#eef4fb"};
-   const roMsg=()=>toast("Você está só vendo o perfil de "+ver+". Para lançar, volte para "+me);
-   const _put3=put;put=function(c,i,o){if(travado&&ver!==me){roMsg();return}if(travado&&c==="config"&&i==="saldo")i="saldo_"+me;return _put3(c,i,o)};
-   const _pm3=putMany;putMany=function(c,it){if(travado&&ver!==me){roMsg();return}return _pm3(c,it)};
-   const _del3=del;del=function(c,i){if(travado&&ver!==me){setTimeout(roMsg,80);return S[c]&&S[c][i]}return _del3(c,i)};
+   aplicaUsuario=function(s){const nome=MAPA[String((s&&s.user&&s.user.email)||"").toLowerCase()];if(nome){me=nome;travado=true;try{localStorage.setItem("fc_me",me)}catch(_){}if(!verInit){ver="todos";verInit=true}}else{travado=false;ver=me}render();showPrev()};
+   $("#who").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(travado){ver=b.dataset.p}else if(b.dataset.p==="todos"){ver="todos"}else{me=b.dataset.p;ver=me;try{localStorage.setItem("fc_me",me)}catch(_){}}render();showPrev()};
+   aplicaTema=function(){const t=(travado&&ver!=="todos"?ver:me)==="Vanessa"?"v":"a";document.documentElement.dataset.t=t;const mt=document.querySelector('meta[name="theme-color"]');if(mt)mt.content=t==="v"?"#fdf1f4":"#eef4fb"};
+   const RO_=()=>travado&&ver!=="todos"&&ver!==me;const roMsg=()=>toast("Você está só vendo o perfil de "+ver+". Para lançar, volte para "+me);
+   const _put3=put;put=function(c,i,o){if(RO_()){roMsg();return}if(travado&&c==="config"&&i==="saldo")i="saldo_"+me;return _put3(c,i,o)};
+   const _pm3=putMany;putMany=function(c,it){if(RO_()){roMsg();return}return _pm3(c,it)};
+   const _del3=del;del=function(c,i){if(RO_()){setTimeout(roMsg,80);return S[c]&&S[c][i]}return _del3(c,i)};
    const RO=document.createElement("div");RO.style.cssText="display:none;text-align:center;padding:10px 14px;margin-top:10px;border-radius:12px;background:var(--panel2);color:var(--ink);font-weight:500";document.querySelector(".wrap").prepend(RO);
-   const ROCSS=document.createElement("style");ROCSS.textContent=`html[data-ro="1"] .quick,html[data-ro="1"] .x,html[data-ro="1"] [data-new],html[data-ro="1"] [data-hnew],html[data-ro="1"] [data-hdone],html[data-ro="1"] [data-pay],html[data-ro="1"] [data-pay2],html[data-ro="1"] [data-unpay],html[data-ro="1"] [data-mv],html[data-ro="1"] [data-isend],html[data-ro="1"] [data-impopen],html[data-ro="1"] [data-tdone],html[data-ro="1"] #setSaldo{display:none!important}`;document.head.appendChild(ROCSS);
-   const _render3=render;render=function(){const full={lanc:S.lanc,contas:S.contas,agenda:S.agenda,tarefas:S.tarefas,config:S.config};const alvo=ver,ro=travado&&ver!==me;
-                                           if(travado){const dono=x=>!x||!x.quem||x.quem===alvo;const f=(o,k)=>Object.fromEntries(Object.entries(o).filter(([,x])=>k(x)));S.lanc=f(full.lanc,dono);S.contas=f(full.contas,dono);S.agenda=f(full.agenda,dono);S.tarefas=f(full.tarefas,x=>dono(x)||x.quem==="Os dois");
+   const ROCSS=document.createElement("style");ROCSS.textContent=`html[data-ro="1"] .quick,html[data-ro="1"] .x,html[data-ro="1"] [data-new],html[data-ro="1"] [data-hnew],html[data-ro="1"] [data-hdone],html[data-ro="1"] [data-pay],html[data-ro="1"] [data-pay2],html[data-ro="1"] [data-payr],html[data-ro="1"] [data-unpay],html[data-ro="1"] [data-mv],html[data-ro="1"] [data-isend],html[data-ro="1"] [data-impopen],html[data-ro="1"] [data-tdone],html[data-ro="1"] #setSaldo{display:none!important}`;document.head.appendChild(ROCSS);
+   const _render3=render;render=function(){const full={lanc:S.lanc,contas:S.contas,agenda:S.agenda,tarefas:S.tarefas,config:S.config};const alvo=ver,ro=RO_();
+                                           if(travado&&ver!=="todos"){const dono=x=>!x||!x.quem||x.quem===alvo;const f=(o,k)=>Object.fromEntries(Object.entries(o).filter(([,x])=>k(x)));S.lanc=f(full.lanc,dono);S.contas=f(full.contas,dono);S.agenda=f(full.agenda,dono);S.tarefas=f(full.tarefas,x=>dono(x)||x.quem==="Os dois");
                                            const cf={...full.config};const sv=full.config["saldo_"+alvo]||(full.config.saldo&&(!full.config.saldo.quem||full.config.saldo.quem===alvo)?full.config.saldo:null);if(sv)cf.saldo=sv;else delete cf.saldo;S.config=cf}
                                            try{_render3()}finally{S.lanc=full.lanc;S.contas=full.contas;S.agenda=full.agenda;S.tarefas=full.tarefas;S.config=full.config}
+   if(ver==="todos"){const t=todayISO();let tot=0,ok=false;for(const p of PEOPLE){const sv=full.config["saldo_"+p];if(!sv)continue;ok=true;tot+=Object.values(full.lanc).filter(l=>l.quem===p&&l.data>=sv.data&&l.data<=t).reduce((a,l)=>a+(l.tipo==="entrada"?1:-1)*(+l.valor||0),+sv.valor||0)}if(ok){$("#saldo").textContent=brl(tot);$("#saldo").className="big"+(tot<0?" out":"")}$(".saldo small").textContent="Saldo da casa hoje (André + Vanessa)"}else $(".saldo small").textContent="Saldo em conta hoje";
                                            document.documentElement.dataset.ro=ro?"1":"";RO.style.display=ro?"block":"none";RO.textContent=ro?"Você está vendo o perfil de "+ver+" (só leitura). Para lançar, toque em "+me+".":"";
                                            document.querySelectorAll("#who button").forEach(b=>{b.style.display="";b.classList.toggle("on",b.dataset.p===ver)})};render();
                                                                                                                                                                                                               {const RS=document.createElement("style");RS.textContent=`.tabs{scrollbar-width:thin}.tabs button{flex:none}dialog{max-height:92vh;overflow:auto}img,svg,canvas{max-width:100%}@media(max-width:700px){h1{font-size:20px}.rep{grid-template-columns:minmax(0,1fr)}.hb{grid-template-columns:84px minmax(0,1fr) auto;font-size:13px}.row{gap:8px}.row .v{font-size:15px}.tabs button{padding:12px 12px}.panel{padding-bottom:80px}.bar select,.bar input{flex:1 1 140px}.sum{gap:10px}.acts{flex-wrap:wrap}.imp-head h2{font-size:19px}.it{font-size:14px}.cols{gap:6px}}@media(max-width:380px){.two{grid-template-columns:1fr}.who button{padding:8px 10px}.kpi div{font-size:17px}.saldo .big{font-size:36px}.qrow input{padding:12px}.mic{width:48px;height:48px}.month b{min-width:90px}}@media(min-width:900px){.rep{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}}`;document.head.appendChild(RS)}
