@@ -58,6 +58,7 @@ h1{font:500 22px/1.1 "Inter Tight",sans-serif;margin:0}
 .preview.on{display:flex}
 .preview .what{flex:1 1 220px}
 .preview .what b{display:block;font-size:18px}
+.quem{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;margin-right:4px;color:#fff}.q-a{background:#3b6fb6}.q-v{background:#d6336c}.q-o{background:var(--dusk)}
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--line);color:var(--ink);margin-right:4px}
 .alerts{margin:18px 0 0;display:grid;gap:8px}
 .alert{display:flex;gap:10px;align-items:center;background:var(--panel);border-radius:12px;padding:10px 14px;border-left:4px solid var(--dusk)}
@@ -272,6 +273,7 @@ const mkey=d=>d.slice(0,7);
 const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 const fmtD=s=>{const [y,m,d]=s.split("-");return d+"/"+m};
 const fmtLong=s=>{const d=new Date(s+"T12:00");return d.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})};
+const pessoa=q=>q?`<span class="quem q-${q==="Vanessa"?"v":q==="André"?"a":"o"}">${esc(q)}</span>`:"";
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const norm=s=>String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
 const catColor=(c,tipo)=>((tipo==="entrada"?CATS_IN:CATS_OUT).find(x=>x[0]===c)||["","#8f7aa8"])[1];
@@ -553,7 +555,7 @@ function vLanc(LM){
    if(RL.length&&filtro!=="saida"){h+=`<div class="day" style="color:var(--mint);font-weight:600">A receber · ${brl(RL.reduce((a,o)=>a+(+o.c.valor||0),0))}</div>`+RL.map((o,i)=>`<div class="row rr ${o.st==="late"?"late":""}"><div class="ic" style="background:${o.st==="late"?"var(--rose)":"var(--mint)"}">${esc(o.due.slice(8))}</div><div class="t"><b>${esc(o.c.nome)}</b><small>${esc(o.c.cat)} · ${o.st==="late"?"atrasado desde":"previsto"} ${esc(fmtD(o.due))}${o.lbl.includes("/")?" · "+esc(o.lbl):""}</small></div><div class="v in">+ ${brl(o.c.valor)}</div><button class="btn sm" data-payr="${i}">Dar entrada</button></div>`).join("")}}
   if(!rows.length)return h+`<div class="empty">Nenhum lançamento neste mês. Use a caixa acima — por exemplo “gastei 50 na padaria” — ou <button class="btn ghost sm" data-impopen="1">importe o extrato do banco</button>.</div>`;
   let last="";for(const l of rows){if(l.data!==last){last=l.data;h+=`<div class="day">${esc(fmtLong(l.data))}</div>`}
-    const e=l.tipo==="entrada";h+=`<div class="row"><div class="ic" style="background:${catColor(l.cat,l.tipo)}">${esc((l.cat||"?").slice(0,2))}</div><div class="t"><b>${esc(l.desc)}</b><small>${esc(l.cat)} · ${esc(l.quem||"")}</small></div><div class="v ${e?"in":"out"}">${e?"+":"−"} ${brl(l.valor)}</div><button class="x" data-edit-l="${esc(l.id)}" aria-label="Editar">✎</button><button class="x" data-del-l="${esc(l.id)}" aria-label="Apagar">✕</button></div>`}
+    const e=l.tipo==="entrada";h+=`<div class="row"><div class="ic" style="background:${catColor(l.cat,l.tipo)}">${esc((l.cat||"?").slice(0,2))}</div><div class="t"><b>${esc(l.desc)}</b><small>${pessoa(l.quem)} ${esc(l.cat)}</small></div><div class="v ${e?"in":"out"}">${e?"+":"−"} ${brl(l.valor)}</div><button class="x" data-edit-l="${esc(l.id)}" aria-label="Editar">✎</button><button class="x" data-del-l="${esc(l.id)}" aria-label="Apagar">✕</button></div>`}
   return h;
 }
 function vContas(){
@@ -566,7 +568,7 @@ function vContas(){
   const STL=RC?{paga:"Recebido",late:"Atrasado",today:"Hoje",open:"A receber"}:{paga:"Paga",late:"Atrasada",today:"Vence hoje",open:"A vencer"};
   const list=[...prevLate,...OM];window._om=list;
   const row=(o,i)=>{const rec=o.c.rep==="mensal"?"RRULE:FREQ=MONTHLY"+(o.c.parcelas?";COUNT="+(o.c.parcelas-o.i):""):"";
-    return `<div class="row ${o.st==="late"?"late":""}"><div class="ic" style="background:${o.st==="late"?"var(--rose)":catColor(o.c.cat,RC?"entrada":"saida")}">${esc(o.due.slice(8))}</div><div class="t"><b>${esc(o.c.nome)}</b><small>${esc(o.c.cat)} · ${esc(o.lbl)} · ${o.st==="late"?"venceu":"vence"} ${esc(fmtD(o.due))} <a class="gcal" href="${esc(gcal((RC?"Receber ":"Pagar ")+o.c.nome+" "+brl(o.c.valor),o.due,"",rec,"Finanças da Casa"))}" target="_blank" rel="noopener">+ Google Agenda</a></small></div><span class="st ${o.st}">${STL[o.st]}</span><div class="v ${RC&&o.st!=="late"?"in":""}">${brl(o.c.valor)}</div>
+    return `<div class="row ${o.st==="late"?"late":""}"><div class="ic" style="background:${o.st==="late"?"var(--rose)":catColor(o.c.cat,RC?"entrada":"saida")}">${esc(o.due.slice(8))}</div><div class="t"><b>${esc(o.c.nome)}</b><small>${pessoa(o.c.quem)} ${esc(o.c.cat)} · ${esc(o.lbl)} · ${o.st==="late"?"venceu":"vence"} ${esc(fmtD(o.due))} <a class="gcal" href="${esc(gcal((RC?"Receber ":"Pagar ")+o.c.nome+" "+brl(o.c.valor),o.due,"",rec,"Finanças da Casa"))}" target="_blank" rel="noopener">+ Google Agenda</a></small></div><span class="st ${o.st}">${STL[o.st]}</span><div class="v ${RC&&o.st!=="late"?"in":""}">${brl(o.c.valor)}</div>
     ${o.pago?`<button class="btn ghost sm" data-unpay="${i}">Desfazer</button>`:`<button class="btn sm" data-pay2="${i}">${RC?"Dar entrada":"Dar baixa"}</button>`}<button class="x" data-edit-c="${esc(o.c.id)}" aria-label="Editar">✎</button><button class="x" data-del-c="${esc(o.c.id)}" aria-label="Apagar">✕</button></div>`};
   if(prevLate.length){h+=`<div class="day" style="color:var(--rose);font-weight:600">Atrasados de meses anteriores</div>`+prevLate.map((o,i)=>row(o,i)).join("")+`<div class="day">${esc(MESES[+cur.slice(5)-1])}</div>`}
   h+=OM.map((o,i)=>row(o,i+prevLate.length)).join("");
@@ -831,6 +833,10 @@ setInterval(checkReminders,30000);setTimeout(checkReminders,3000);
                                            document.querySelectorAll("#who button").forEach(b=>{b.style.display="";b.classList.toggle("on",b.dataset.p===ver)})};render();
                                                                                                                                                                                                               {const RS=document.createElement("style");RS.textContent=`.tabs{scrollbar-width:thin}.tabs button{flex:none}dialog{max-height:92vh;overflow:auto}img,svg,canvas{max-width:100%}@media(max-width:700px){h1{font-size:20px}.rep{grid-template-columns:minmax(0,1fr)}.hb{grid-template-columns:84px minmax(0,1fr) auto;font-size:13px}.row{gap:8px}.row .v{font-size:15px}.tabs button{padding:12px 12px}.panel{padding-bottom:80px}.bar select,.bar input{flex:1 1 140px}.sum{gap:10px}.acts{flex-wrap:wrap}.imp-head h2{font-size:19px}.it{font-size:14px}.cols{gap:6px}}@media(max-width:380px){.two{grid-template-columns:1fr}.who button{padding:8px 10px}.kpi div{font-size:17px}.saldo .big{font-size:36px}.qrow input{padding:12px}.mic{width:48px;height:48px}.month b{min-width:90px}}@media(min-width:900px){.rep{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}}`;document.head.appendChild(RS)}
    {const FS=document.createElement("style");FS.textContent=`.who button[data-p]::before{content:"";display:inline-block;width:28px;height:28px;border-radius:50%;background-color:var(--line);background-size:cover;background-position:center 20%;vertical-align:middle;margin-right:8px;border:2px solid transparent}.who button.on[data-p]::before{border-color:currentColor}.who button[data-p="André"]::before{background-image:url(andre.jpeg)}.who button[data-p="Vanessa"]::before{background-image:url(vanessa.jpeg)}.who button[data-p]{display:inline-flex;align-items:center}`;document.head.appendChild(FS)}
+   /* ---------- extrato único: todos veem tudo, com o nome de quem lançou ---------- */
+   {const _r4=render;render=function(){ver="todos";_r4();const w=$("#who");if(!w)return;
+     if(travado){w.style.display="none"}else{w.style.display="";w.querySelectorAll("button").forEach(b=>{b.style.display=b.dataset.p==="todos"?"none":"";b.classList.toggle("on",b.dataset.p===me)})}
+     $(".saldo small").textContent="Saldo da casa hoje"}}
    const h0=(location.hash||"").slice(1);if(["lanc","contas","agenda","tarefas","rel","assessor"].includes(h0))tab=h0;
 render();
 }
